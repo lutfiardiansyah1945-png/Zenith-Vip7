@@ -1,0 +1,2133 @@
+name: Build ZenithOptimizer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate project
+        run: |
+          set -e
+          mkdir -p zenith && cd zenith
+          mkdir -p app/src/main/java/com/lutfikreji/zenith app/src/main/res/drawable app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "ZenithOptimizer"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.lutfikreji.zenith'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.lutfikreji.zenith'
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies {
+              implementation 'dev.rikka.shizuku:api:13.1.5'
+              implementation 'dev.rikka.shizuku:provider:13.1.5'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+              <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+              <queries>
+                  <package android:name="moe.shizuku.privileged.api" />
+              </queries>
+              <application
+                  android:allowBackup="false"
+                  android:icon="@drawable/ic_launcher"
+                  android:label="ZenithOptimizer"
+                  android:theme="@style/AppTheme">
+                  <provider
+                      android:name="rikka.shizuku.ShizukuProvider"
+                      android:authorities="${applicationId}.shizuku"
+                      android:enabled="true"
+                      android:exported="true"
+                      android:multiprocess="false"
+                      android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+                  <activity
+                      android:name=".MainActivity"
+                      android:windowSoftInputMode="adjustPan"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:statusBarColor">@android:color/transparent</item>
+                  <item name="android:navigationBarColor">@android:color/transparent</item>
+              </style>
+          </resources>
+          EOF
+
+          # ---------- Ikon vektor ----------
+          mk() {
+            cat > app/src/main/res/drawable/$1.xml <<EOF2
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:pathData="$2"/></vector>
+          EOF2
+          }
+          mk ic_person "M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z"
+          mk ic_gear "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"
+          mk ic_copy "M16,1L4,1c-1.1,0 -2,0.9 -2,2v14h2L4,3h12L16,1zM19,5L8,5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2L21,7c0,-1.1 -0.9,-2 -2,-2zM19,21L8,21L8,7h11v14z"
+          mk ic_shield "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4zM10,17l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z"
+          mk ic_check "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z"
+          mk ic_close "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z"
+          mk ic_info "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM13,17h-2v-6h2v6zM13,9h-2L11,7h2v2z"
+          mk ic_speed "M20.38,8.57l-1.23,1.85a8,8 0,0 1,-0.22 7.58H5.07A8,8 0,0 1,15.58 6.85l1.85,-1.23A10,10 0,0 0,3.35 19a2,2 0,0 0,1.72 1h13.85a2,2 0,0 0,1.74 -1,10 10,0 0,0 -0.27,-10.44zM10.59,15.41a2,2 0,0 0,2.83 0l5.66,-8.49 -8.49,5.66a2,2 0,0 0,0 2.83z"
+          mk ic_chip "M15,9H9v6h6V9zM13,13h-2v-2h2v2zM21,11V9h-2V7c0,-1.1 -0.9,-2 -2,-2h-2V3h-2v2h-2V3H9v2H7C5.9,5 5,5.9 5,7v2H3v2h2v2H3v2h2v2c0,1.1 0.9,2 2,2h2v2h2v-2h2v2h2v-2h2c1.1,0 2,-0.9 2,-2v-2h2v-2h-2v-2h2zM17,17H7V7h10V17z"
+          mk ic_storage "M2,20h20v-4L2,16v4zM4,17h2v2L4,19v-2zM2,4v4h20L22,4L2,4zM6,7L4,7L4,5h2v2zM2,14h20v-4L2,10v4zM4,11h2v2L4,13v-2z"
+          mk ic_wifi "M1,9l2,2c4.97,-4.97 13.03,-4.97 18,0l2,-2C16.93,2.93 7.08,2.93 1,9zM9,17l3,3 3,-3c-1.65,-1.66 -4.34,-1.66 -6,0zM5,13l2,2c2.76,-2.76 7.24,-2.76 10,0l2,-2C15.14,9.14 8.87,9.14 5,13z"
+          mk ic_campaign "M3,10v4h4l5,4V6L7,10H3zM16.5,12c0,-1.77 -1,-3.29 -2.5,-4.03v8.05c1.5,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z"
+          mk ic_chat "M20,2L4,2c-1.1,0 -1.99,0.9 -1.99,2L2,22l4,-4h14c1.1,0 2,-0.9 2,-2L22,4c0,-1.1 -0.9,-2 -2,-2zM6,9h12v2L6,11L6,9zM14,14L6,14v-2h8v2zM18,8L6,8L6,6h12v2z"
+          mk ic_music "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"
+          mk ic_game "M15,7.5V2H9v5.5l3,3 3,-3zM7.5,9H2v6h5.5l3,-3 -3,-3zM9,16.5V22h6v-5.5l-3,-3 -3,3zM16.5,9l-3,3 3,3H22V9h-5.5z"
+          mk ic_flask "M13,11.33L18,18H6l5,-6.67V6h2M15.96,4H8.04C7.62,4 7.39,4.48 7.65,4.81L9,6.5v4.17L3.2,18.4C2.71,19.06 3.18,20 4,20h16c0.82,0 1.29,-0.94 0.8,-1.6L15,10.67V6.5l1.35,-1.69C16.61,4.48 16.38,4 15.96,4z"
+          mk ic_back "M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z"
+          mk ic_home "M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z"
+          mk ic_apps "M4,8h4V4H4V8zM10,20h4v-4h-4V20zM4,20h4v-4H4V20zM4,14h4v-4H4V14zM10,14h4v-4h-4V14zM16,4v4h4V4H16zM10,8h4V4h-4V8zM16,14h4v-4h-4V14zM16,20h4v-4h-4V20z"
+          mk ic_play "M8,5v14l11,-7z"
+          mk ic_stop "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM16,16H8V8h8V16z"
+          mk ic_sweep "M15,16h4v2h-4zM15,8h7v2h-7zM15,12h6v2h-6zM3,18c0,1.1 0.9,2 2,2h6c1.1,0 2,-0.9 2,-2L13,8L3,8v10zM14,5h-3l-1,-1L6,4L5,5L2,5v2h12L14,5z"
+          mk ic_trash "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z"
+          mk ic_remove "M7,11v2h10v-2H7zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z"
+          mk ic_more "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z"
+          mk ic_less "M12,8l-6,6 1.41,1.41L12,10.83l4.59,4.58L18,14z"
+          mk ic_chevron "M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z"
+          mk ic_battery "M15.67,4H14V2h-4v2H8.33C7.6,4 7,4.6 7,5.33v15.33C7,21.4 7.6,22 8.33,22h7.33c0.74,0 1.34,-0.6 1.34,-1.33V5.33C17,4.6 16.4,4 15.67,4z"
+          mk ic_sync "M12,4V1L8,5l4,4V6c3.31,0 6,2.69 6,6 0,1.01 -0.25,1.97 -0.7,2.8l1.46,1.46C19.54,15.03 20,13.57 20,12c0,-4.42 -3.58,-8 -8,-8zM12,18c-3.31,0 -6,-2.69 -6,-6 0,-1.01 0.25,-1.97 0.7,-2.8L5.24,7.74C4.46,8.97 4,10.43 4,12c0,4.42 3.58,8 8,8v3l4,-4 -4,-4v3z"
+          mk ic_power "M13,3h-2v10h2V3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z"
+          mk ic_key "M12.65,10C11.83,7.67 9.61,6 7,6c-3.31,0 -6,2.69 -6,6s2.69,6 6,6c2.61,0 4.83,-1.67 5.65,-4H17v4h4v-4h2v-4H12.65zM7,14c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z"
+          mk ic_tiktok "M12.525 0.02c1.31 -0.02 2.61 -0.01 3.91 -0.02 0.08 1.53 0.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44 -0.05 -2.89 -0.35 -4.2 -0.97 -0.57 -0.26 -1.1 -0.59 -1.62 -0.93 -0.01 2.92 0.01 5.84 -0.02 8.75 -0.08 1.4 -0.54 2.79 -1.35 3.94 -1.31 1.92 -3.58 3.17 -5.91 3.21 -1.43 0.08 -2.86 -0.31 -4.08 -1.03 -2.02 -1.19 -3.44 -3.37 -3.65 -5.71 -0.02 -0.5 -0.03 -1 -0.01 -1.49 0.18 -1.9 1.12 -3.72 2.58 -4.96 1.66 -1.44 3.98 -2.13 6.15 -1.72 0.02 1.48 -0.04 2.96 -0.04 4.44 -0.99 -0.32 -2.15 -0.23 -3.02 0.37 -0.63 0.41 -1.11 1.04 -1.36 1.75 -0.21 0.51 -0.15 1.07 -0.14 1.61 0.24 1.64 1.82 3.02 3.5 2.87 1.12 -0.01 2.19 -0.66 2.77 -1.61 0.19 -0.33 0.4 -0.67 0.41 -1.06 0.1 -1.79 0.06 -3.57 0.07 -5.36 0.01 -4.03 -0.01 -8.05 0.02 -12.07z"
+          cat > app/src/main/res/drawable/ic_whatsapp.xml <<EOF2
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M12 2C6.48 2 2 6.48 2 12c0 1.85 0.5 3.58 1.38 5.07L2 22l5.06 -1.34C8.5 21.5 10.2 22 12 22c5.52 0 10 -4.48 10 -10S17.52 2 12 2z M 9.31 11.395 c 0.72 1.415 1.88 2.57 3.295 3.295 l 1.1 -1.1 c 0.135 -0.135 0.335 -0.18 0.51 -0.12 0.56 0.185 1.165 0.285 1.785 0.285 0.275 0 0.5 0.225 0.5 0.5 V 16 c 0 0.275 -0.225 0.5 -0.5 0.5 -4.695 0 -8.5 -3.805 -8.5 -8.5 0 -0.275 0.225 -0.5 0.5 -0.5 h 1.75 c 0.275 0 0.5 0.225 0.5 0.5 0 0.625 0.1 1.225 0.285 1.785 0.055 0.175 0.015 0.37 -0.125 0.51 l -1.1 1.1 z"/></vector>
+          EOF2
+
+          cat > app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#FF1A110C" android:pathData="M0,0h24v24h-24z"/>
+              <path android:fillColor="#FFE8601C" android:pathData="M6,6h12v3L10,15h8v3H6v-3l8,-6H6z"/>
+          </vector>
+          EOF
+
+          # ---------- Kode utama ----------
+          cat > app/src/main/java/com/lutfikreji/zenith/MainActivity.kt <<'EOF'
+          package com.lutfikreji.zenith
+
+          import android.app.Activity
+          import android.animation.ArgbEvaluator
+          import android.animation.ValueAnimator
+          import android.app.ActivityManager
+          import android.app.AlertDialog
+          import android.content.ClipData
+          import android.content.ClipboardManager
+          import android.content.Context
+          import android.content.Intent
+          import android.content.IntentFilter
+          import android.content.pm.ApplicationInfo
+          import android.content.pm.PackageInfo
+          import android.content.pm.PackageManager
+          import android.content.pm.PermissionInfo
+          import android.graphics.Canvas
+          import android.graphics.Color
+          import android.graphics.LinearGradient
+          import android.graphics.Paint
+          import android.graphics.Path
+          import android.graphics.Shader
+          import android.graphics.RectF
+          import android.graphics.Typeface
+          import android.graphics.drawable.ColorDrawable
+          import android.graphics.drawable.Drawable
+          import android.graphics.drawable.GradientDrawable
+          import android.net.Uri
+          import android.text.Editable
+          import android.text.TextUtils
+          import android.text.TextWatcher
+          import android.os.BatteryManager
+          import android.os.Build
+          import android.os.Bundle
+          import android.os.Environment
+          import android.os.Handler
+          import android.os.PowerManager
+          import android.os.Looper
+          import android.os.StatFs
+          import android.os.SystemClock
+          import android.provider.Settings
+          import android.util.LruCache
+          import android.util.TypedValue
+          import android.view.Gravity
+          import android.view.HapticFeedbackConstants
+          import android.view.MotionEvent
+          import android.view.animation.DecelerateInterpolator
+          import android.view.animation.OvershootInterpolator
+          import android.view.View
+          import android.view.ViewGroup
+          import android.widget.BaseAdapter
+          import android.widget.EditText
+          import android.widget.FrameLayout
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.ListView
+          import android.widget.ScrollView
+          import android.widget.TextView
+          import android.widget.Toast
+          import rikka.shizuku.Shizuku
+          import java.io.File
+          import java.net.InetSocketAddress
+          import java.net.Socket
+          import java.util.Locale
+          import java.util.concurrent.Executors
+
+          private var ACCENT = 0
+          private var ON_ACCENT = 0
+          private var TXT = 0
+          private var MUTED = 0
+          private var DIM = 0
+          private var TRACK = 0
+          private var STROKE = 0
+          private var CARD_A = 0
+          private var CARD_B = 0
+          private var INNER_A = 0
+          private var INNER_B = 0
+          private var INNER_STROKE = 0
+          private var NAV_A = 0
+          private var NAV_B = 0
+          private var DIVIDER = 0
+          private var BG1 = 0
+          private var BG2 = 0
+          private var BG3 = 0
+          private var BAR_TOP = 0
+          private var BAR_BOTTOM = 0
+          private var LIGHT_BARS = false
+          private var LANG = "id"
+          private val GREEN = 0xFF2ECC71.toInt()
+          private val RED = 0xFFE5484D.toInt()
+          private val AMBER = 0xFFF5A524.toInt()
+          private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+          private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+          private const val WA_URL = "https://whatsapp.com/channel/0029Vb8BjUO6WaKsAOUqWK0I"
+          private const val TT_URL = "https://www.tiktok.com/@lutfikreji"
+
+          private fun tint(c: Int) = (c and 0x00FFFFFF) or 0x33000000
+          private fun tr(id: String, en: String) = if (LANG == "en") en else id
+
+          private fun resolveLang(p: String): String = when (p) {
+              "id" -> "id"
+              "en" -> "en"
+              else -> if (Locale.getDefault().language == "in" || Locale.getDefault().language == "id") "id" else "en"
+          }
+
+          private fun c(v: Long) = v.toInt()
+
+          private fun setTheme(
+              accent: Int, onAccent: Int, txt: Int, muted: Int, dim: Int, track: Int, stroke: Int,
+              cardA: Int, cardB: Int, innerA: Int, innerB: Int, innerStroke: Int, navA: Int, navB: Int,
+              divider: Int, bg1: Int, bg2: Int, bg3: Int, barTop: Int, barBottom: Int, light: Boolean
+          ) {
+              ACCENT = accent; ON_ACCENT = onAccent; TXT = txt; MUTED = muted; DIM = dim; TRACK = track; STROKE = stroke
+              CARD_A = cardA; CARD_B = cardB; INNER_A = innerA; INNER_B = innerB; INNER_STROKE = innerStroke
+              NAV_A = navA; NAV_B = navB; DIVIDER = divider; BG1 = bg1; BG2 = bg2; BG3 = bg3
+              BAR_TOP = barTop; BAR_BOTTOM = barBottom; LIGHT_BARS = light
+          }
+
+          private fun applyTheme(key: String) {
+              when (key) {
+                  "putih" -> setTheme(
+                      c(0xFF2B2B30), Color.WHITE, c(0xFF1B1B1F), c(0xFF6F6F78), c(0xFFD9D9DE), c(0xFFE1E1E6), c(0xFFDCDCE1),
+                      c(0xFFFFFFFF), c(0xFFF6F6F8), c(0xFFF2F2F5), c(0xFFEBEBEF), c(0xFFDEDEE3), c(0xF0FFFFFF), c(0xF0F2F2F5),
+                      c(0xFFE0E0E5), c(0xFFF7F7F9), c(0xFFF1F1F4), c(0xFFE8E8EC), c(0xFFF7F7F9), c(0xFFE8E8EC), true
+                  )
+                  "hitam" -> setTheme(
+                      c(0xFFF2F2F4), c(0xFF111111), c(0xFFF2F2F4), c(0xFF8E8E96), c(0xFF2E2E32), c(0xFF2A2A2E), c(0xFF2A2A2E),
+                      c(0xFF161618), c(0xFF0E0E10), c(0xFF1B1B1E), c(0xFF111113), c(0xFF2A2A2E), c(0xF01A1A1C), c(0xF00F0F11),
+                      c(0xFF1E1E21), c(0xFF000000), c(0xFF050505), c(0xFF0D0D0D), c(0xFF000000), c(0xFF0D0D0D), false
+                  )
+                  "biru" -> setTheme(
+                      c(0xFF3B82F6), Color.WHITE, c(0xFFECF0F7), c(0xFF8E9AB0), c(0xFF26344F), c(0xFF1C2A47), c(0xFF223457),
+                      c(0xFF16223A), c(0xFF0E1526), c(0xFF111B30), c(0xFF0B1324), c(0xFF1F3050), c(0xF0131D33), c(0xF00C1424),
+                      c(0xFF182540), c(0xFF070A10), c(0xFF0B1220), c(0xFF0F1B34), c(0xFF070A10), c(0xFF0F1B34), false
+                  )
+                  else -> setTheme(
+                      c(0xFFE53E3E), Color.WHITE, c(0xFFF4EDED), c(0xFFA19292), c(0xFF3A2424), c(0xFF3A1D1D), c(0xFF3F1E1E),
+                      c(0xFF2A1515), c(0xFF171010), c(0xFF1F1111), c(0xFF150C0C), c(0xFF3A1C1C), c(0xF01F1212), c(0xF0150C0C),
+                      c(0xFF2A1515), c(0xFF0B0707), c(0xFF140A0A), c(0xFF260D0D), c(0xFF0B0707), c(0xFF260D0D), false
+                  )
+              }
+          }
+
+          @Suppress("DEPRECATION")
+          class MainActivity : Activity() {
+
+              private val handler = Handler(Looper.getMainLooper())
+              private var tick = 0
+              private var pinging = false
+              private var curTab = -1
+              private var allApps: List<AppItem> = emptyList()
+              private var appFilter = 0
+              private var appQuery = ""
+              private var loadingApps = false
+              private var appsBuilt = false
+              private lateinit var appAdapter: AppAdapter
+              private lateinit var appCount: TextView
+              private val appChips = ArrayList<TextView>()
+              private val iconCache = LruCache<String, Drawable>(250)
+              private val iconPool = Executors.newFixedThreadPool(2)
+              private lateinit var root: FrameLayout
+              private var topInset = 0
+              private val prefs by lazy { getSharedPreferences("zenith", MODE_PRIVATE) }
+
+              private lateinit var titleView: TextView
+              private val pages = ArrayList<View>()
+              private val tabTitles: List<String> get() = listOf("Home", tr("Aplikasi", "Apps"), "Lobby", "Settings")
+              private val tabIcons = listOf(R.drawable.ic_home, R.drawable.ic_apps, R.drawable.ic_game, R.drawable.ic_gear)
+
+              // Shizuku
+              private lateinit var shCard: LinearLayout
+              private lateinit var shBox: FrameLayout
+              private lateinit var shTitle: TextView
+              private lateinit var shSub: TextView
+              private lateinit var shPill: LinearLayout
+              private lateinit var shDot: View
+              private lateinit var shMark: ImageView
+
+              // Info perangkat
+              private lateinit var devTemp: TextView
+
+              // Real-time
+              private lateinit var cpuGauge: Gauge
+              private lateinit var cpuVal: TextView
+              private lateinit var cpuPct: TextView
+              private lateinit var cpuMax: TextView
+              private lateinit var ramVal: TextView
+              private lateinit var ramTotal: TextView
+              private lateinit var ramBar: SegBar
+              private lateinit var stVal: TextView
+              private lateinit var stTotal: TextView
+              private lateinit var stBar: LineBar
+              private lateinit var netVal: TextView
+              private lateinit var netBadge: TextView
+              private lateinit var netBar: SegBar
+
+
+              // ---------- helper ----------
+              private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+              private fun dpf(v: Float) = v * resources.displayMetrics.density
+              private fun fmt(v: Double) = String.format(Locale.US, "%.2f", v)
+
+              private fun lp(w: Int, h: Int, wt: Float = 0f, top: Int = 0, start: Int = 0) =
+                  LinearLayout.LayoutParams(w, h, wt).apply { topMargin = dp(top); marginStart = dp(start) }
+
+              private fun bg(radius: Float, stroke: Int = STROKE, c1: Int = CARD_A, c2: Int = CARD_B) =
+                  GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply {
+                      cornerRadius = dpf(radius)
+                      setStroke(dp(1), stroke)
+                  }
+
+              private fun pill(color: Int) = GradientDrawable().apply { cornerRadius = dpf(40f); setColor(color) }
+
+              private fun card(): LinearLayout = LinearLayout(this).apply {
+                  orientation = LinearLayout.VERTICAL
+                  background = bg(20f)
+                  setPadding(dp(14), dp(14), dp(14), dp(14))
+              }
+
+              private fun tv(t: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+                  text = t
+                  setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                  setTextColor(color)
+                  typeface = Typeface.create("sans-serif-condensed", if (bold) Typeface.BOLD else Typeface.NORMAL)
+                  includeFontPadding = false
+              }
+
+              private fun icon(res: Int, sizeDp: Int, color: Int) = ImageView(this).apply {
+                  setImageResource(res)
+                  setColorFilter(color)
+                  layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+              }
+
+              private fun iconBox(res: Int, size: Int = 40, color: Int = ACCENT): FrameLayout {
+                  val f = FrameLayout(this)
+                  f.background = GradientDrawable().apply { cornerRadius = dpf(12f); setColor(tint(ACCENT)) }
+                  val i = ImageView(this)
+                  i.setImageResource(res)
+                  i.setColorFilter(color)
+                  val s = dp((size * 0.55f).toInt())
+                  f.addView(i, FrameLayout.LayoutParams(s, s, Gravity.CENTER))
+                  f.layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+                  return f
+              }
+
+              private fun openUrl(url: String) {
+                  try {
+                      startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                  } catch (e: Exception) {
+                      Toast.makeText(this, tr("Tidak bisa membuka tautan", "Cannot open link"), Toast.LENGTH_SHORT).show()
+                  }
+              }
+
+              // ---------- view kustom ----------
+              inner class Gauge(ctx: Context) : View(ctx) {
+                  private var pa: ValueAnimator? = null
+                  fun animateTo(v: Float) {
+                      pa?.cancel()
+                      pa = ValueAnimator.ofFloat(progress, v).apply {
+                          duration = 700
+                          interpolator = DecelerateInterpolator()
+                          addUpdateListener { progress = it.animatedValue as Float }
+                          start()
+                      }
+                  }
+                  var progress = 0f
+                      set(v) { field = v; invalidate() }
+                  private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                      style = Paint.Style.STROKE; strokeWidth = dpf(10f); color = TRACK
+                  }
+                  private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                      style = Paint.Style.STROKE; strokeWidth = dpf(10f); color = ACCENT; strokeCap = Paint.Cap.ROUND
+                  }
+                  override fun onDraw(c: Canvas) {
+                      val s = dpf(7f)
+                      val r = RectF(s, s, width - s, height - s)
+                      c.drawArc(r, 0f, 360f, false, track)
+                      c.drawArc(r, -90f, 360f * progress.coerceIn(0f, 1f), false, arc)
+                  }
+              }
+
+              inner class SegBar(ctx: Context, private val count: Int) : View(ctx) {
+                  var filled = 0
+                      set(v) { field = v; invalidate() }
+                  private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                  override fun onDraw(c: Canvas) {
+                      val gap = dpf(5f)
+                      val h = height.toFloat()
+                      val w = (width - gap * (count - 1)) / count
+                      for (i in 0 until count) {
+                          p.color = if (i < filled) ACCENT else DIM
+                          val l = i * (w + gap)
+                          c.drawRoundRect(l, 0f, l + w, h, h / 2, h / 2, p)
+                      }
+                  }
+              }
+
+              inner class LineBar(ctx: Context) : View(ctx) {
+                  private var pa: ValueAnimator? = null
+                  fun animateTo(v: Float) {
+                      pa?.cancel()
+                      pa = ValueAnimator.ofFloat(progress, v).apply {
+                          duration = 700
+                          interpolator = DecelerateInterpolator()
+                          addUpdateListener { progress = it.animatedValue as Float }
+                          start()
+                      }
+                  }
+                  var progress = 0f
+                      set(v) { field = v; invalidate() }
+                  private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                  override fun onDraw(c: Canvas) {
+                      val h = height.toFloat()
+                      p.color = DIM
+                      c.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2, h / 2, p)
+                      p.color = ACCENT
+                      val w = (width * progress.coerceIn(0f, 1f)).coerceAtLeast(h)
+                      c.drawRoundRect(0f, 0f, w, h, h / 2, h / 2, p)
+                  }
+              }
+
+              inner class NotchNav(ctx: Context, private val icons: List<Int>, private val labels: () -> List<String>) : View(ctx) {
+                  var onSelect: (Int) -> Unit = {}
+                  private var sel = 0
+                  private var prev = -1
+                  private var cx = -1f
+                  private var pop = 1f
+                  private var t = 1f
+                  private var anim: ValueAnimator? = null
+                  private var popAnim: ValueAnimator? = null
+                  private val argb = ArgbEvaluator()
+                  private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+                  private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dpf(1f) }
+                  private val dot = Paint(Paint.ANTI_ALIAS_FLAG)
+                  private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                      textAlign = Paint.Align.CENTER
+                      typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                      textSize = dpf(11f)
+                  }
+                  private val drawables = icons.map { ctx.getDrawable(it)!!.mutate() }
+                  private val margin: Float get() = dpf(12f)
+                  private val topPad: Float get() = dpf(42f)
+
+                  private fun centerOf(i: Int): Float {
+                      val w = (width - 2 * margin) / icons.size
+                      return margin + w * (i + 0.5f)
+                  }
+
+                  fun select(i: Int) {
+                      if (i == sel && cx >= 0f) return
+                      prev = sel
+                      sel = i
+                      if (width == 0) {
+                          cx = -1f
+                          t = 1f
+                          invalidate()
+                          return
+                      }
+                      anim?.cancel()
+                      popAnim?.cancel()
+                      val from = if (cx < 0f) centerOf(i) else cx
+                      t = 0f
+                      anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                          duration = 380
+                          interpolator = DecelerateInterpolator(1.5f)
+                          addUpdateListener {
+                              val f = it.animatedValue as Float
+                              t = f
+                              cx = from + (centerOf(i) - from) * f
+                              invalidate()
+                          }
+                          start()
+                      }
+                      popAnim = ValueAnimator.ofFloat(0.65f, 1f).apply {
+                          duration = 460
+                          interpolator = OvershootInterpolator(2.4f)
+                          addUpdateListener { pop = it.animatedValue as Float; invalidate() }
+                          start()
+                      }
+                  }
+
+                  override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                      super.onSizeChanged(w, h, ow, oh)
+                      cx = centerOf(sel)
+                  }
+
+                  override fun onDraw(c: Canvas) {
+                      if (cx < 0f) cx = centerOf(sel)
+                      val top = topPad
+                      val bottom = height - dpf(2f)
+                      val r = dpf(22f)
+                      val sq = Math.sin(Math.PI * t.toDouble()).toFloat()
+                      val nw = dpf(38f) + sq * dpf(5f)
+                      val nd = dpf(32f)
+                      val hole = Path()
+                      hole.moveTo(cx - nw, top - dpf(3f))
+                      hole.lineTo(cx - nw, top)
+                      hole.cubicTo(cx - nw + dpf(20f), top, cx - dpf(28f), top + nd, cx, top + nd)
+                      hole.cubicTo(cx + dpf(28f), top + nd, cx + nw - dpf(20f), top, cx + nw, top)
+                      hole.lineTo(cx + nw, top - dpf(3f))
+                      hole.close()
+                      val bar = Path()
+                      bar.addRoundRect(RectF(margin, top, width - margin, bottom), r, r, Path.Direction.CW)
+                      bar.op(hole, Path.Op.DIFFERENCE)
+                      fill.shader = LinearGradient(0f, top, 0f, bottom, NAV_A, NAV_B, Shader.TileMode.CLAMP)
+                      c.drawPath(bar, fill)
+                      line.color = STROKE
+                      c.drawPath(bar, line)
+                      val big = dpf(26f) * pop
+                      val cy = top - dpf(2f)
+                      dot.color = (ACCENT and 0x00FFFFFF) or 0x1A000000
+                      c.drawCircle(cx, cy, big + dpf(7f), dot)
+                      dot.color = (ACCENT and 0x00FFFFFF) or 0x30000000
+                      c.drawCircle(cx, cy, big + dpf(3.5f), dot)
+                      dot.color = ACCENT
+                      c.drawCircle(cx, cy, big, dot)
+                      val labs = labels()
+                      for (i in icons.indices) {
+                          val on = i == sel
+                          val wasOn = i == prev && t < 1f
+                          val half = (if (on) dpf(12f) * pop else if (wasOn) dpf(9f) + dpf(2f) * t else dpf(11f)).toInt()
+                          val ix = (if (on) cx else centerOf(i)).toInt()
+                          val iy = (if (on) cy else top + dpf(22f)).toInt()
+                          val d = drawables[i]
+                          d.setTint(if (on) ON_ACCENT else MUTED)
+                          d.alpha = if (wasOn) (255 * t).toInt() else 255
+                          d.setBounds(ix - half, iy - half, ix + half, iy + half)
+                          d.draw(c)
+                          txt.color = when {
+                              on -> argb.evaluate(t, MUTED, ACCENT) as Int
+                              wasOn -> argb.evaluate(t, ACCENT, MUTED) as Int
+                              else -> MUTED
+                          }
+                          c.drawText(labs[i], centerOf(i), bottom - dpf(12f), txt)
+                      }
+                  }
+
+                  override fun onTouchEvent(e: MotionEvent): Boolean {
+                      if (e.action == MotionEvent.ACTION_UP) {
+                          val w = (width - 2 * margin) / icons.size
+                          val i = ((e.x - margin) / w).toInt().coerceIn(0, icons.size - 1)
+                          if (i != sel) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                          performClick()
+                          onSelect(i)
+                      }
+                      return true
+                  }
+
+                  override fun performClick(): Boolean = super.performClick()
+              }
+
+              // ---------- siklus hidup ----------
+              private lateinit var navBar: NotchNav
+              private lateinit var header: LinearLayout
+
+              override fun onCreate(b: Bundle?) {
+                  super.onCreate(b)
+                  LANG = resolveLang(prefs.getString("lang", "system") ?: "system")
+                  applyTheme(prefs.getString("theme", "merah") ?: "merah")
+                  window.statusBarColor = BAR_TOP
+                  window.navigationBarColor = BAR_BOTTOM
+                  val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                  val ui = window.decorView.systemUiVisibility
+                  window.decorView.systemUiVisibility = if (LIGHT_BARS) ui or lightFlags else ui and lightFlags.inv()
+
+                  root = FrameLayout(this)
+                  root.background = GradientDrawable(
+                      GradientDrawable.Orientation.TOP_BOTTOM,
+                      intArrayOf(BG1, BG2, BG3)
+                  )
+                  val main = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  root.addView(main, FrameLayout.LayoutParams(MATCH, MATCH))
+
+                  header = buildHeader()
+                  main.addView(header, lp(MATCH, WRAP))
+                  main.addView(View(this).apply { setBackgroundColor(DIVIDER) }, lp(MATCH, dp(1)))
+
+                  val container = FrameLayout(this)
+                  main.addView(container, lp(MATCH, 0, 1f))
+                  pages.add(buildProfile())
+                  pages.add(buildApps())
+                  pages.add(placeholder(tr("Fitur lobby segera hadir", "Lobby feature coming soon")))
+                  pages.add(buildSettings())
+                  pages.forEach { container.addView(it, FrameLayout.LayoutParams(MATCH, MATCH)) }
+
+                  navBar = buildNav()
+                  root.addView(navBar, FrameLayout.LayoutParams(MATCH, dp(106), Gravity.BOTTOM).apply { bottomMargin = dp(12) })
+
+                  root.setOnApplyWindowInsetsListener { _, ins ->
+                      val t = ins.systemWindowInsetTop
+                      topInset = t
+                      val bt = ins.systemWindowInsetBottom
+                      botInset = bt
+                      header.setPadding(dp(16), t + dp(12), dp(16), dp(10))
+                      (navBar.layoutParams as FrameLayout.LayoutParams).bottomMargin = bt + dp(14)
+                      navBar.requestLayout()
+                      ins
+                  }
+                  setContentView(root)
+                  selectTab(0)
+                  if (prefs.getBoolean("reopen", false)) {
+                      prefs.edit().putBoolean("reopen", false).apply()
+                      selectTab(3)
+                  }
+              }
+
+              private val ticker = object : Runnable {
+                  override fun run() {
+                      tick++
+                      refresh()
+                      handler.postDelayed(this, 1000)
+                  }
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  if (appsBuilt) loadApps()
+                  handler.removeCallbacks(ticker)
+                  handler.post(ticker)
+              }
+
+              override fun onPause() {
+                  super.onPause()
+                  handler.removeCallbacks(ticker)
+              }
+
+              // ---------- header & navigasi ----------
+              private fun buildHeader(): LinearLayout {
+                  val h = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(16), dp(12), dp(16), dp(10))
+                  }
+                  val logo = FrameLayout(this)
+                  logo.background = GradientDrawable().apply { cornerRadius = dpf(12f); setColor(ACCENT) }
+                  logo.addView(tv("Z", 21f, ON_ACCENT, true), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+                  h.addView(logo, lp(dp(38), dp(38)))
+
+                  val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  titleView = tv(tabTitles[0], 20f, TXT, true)
+                  names.addView(titleView)
+                  names.addView(tv("ZenithOptimizer", 11f, MUTED), lp(WRAP, WRAP, top = 3))
+                  h.addView(names, lp(0, WRAP, 1f, start = 12))
+
+                  val ver = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      background = pill(tint(ACCENT))
+                      setPadding(dp(12), 0, dp(14), 0)
+                  }
+                  ver.addView(View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ACCENT) } }, lp(dp(6), dp(6)))
+                  ver.addView(tv("v1.0.0", 12f, ACCENT, true), lp(WRAP, WRAP, start = 7))
+                  h.addView(ver, lp(WRAP, dp(32)))
+
+                  val gear = iconBox(R.drawable.ic_gear, 32)
+                  gear.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(ACCENT)) }
+                  gear.setOnClickListener { selectTab(3) }
+                  pressable(gear)
+                  h.addView(gear, lp(dp(32), dp(32), start = 8))
+                  return h
+              }
+
+              private fun placeholder(t: String): View = FrameLayout(this).apply {
+                  addView(tv(t, 18f, MUTED), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+              }
+
+              private fun buildNav(): NotchNav {
+                  val n = NotchNav(this, tabIcons) { tabTitles }
+                  n.onSelect = { selectTab(it) }
+                  return n
+              }
+
+              private fun selectTab(sel: Int) {
+                  titleView.text = tabTitles[sel]
+                  titleView.alpha = 0f
+                  titleView.animate().alpha(1f).setDuration(220).start()
+                  navBar.select(sel)
+                  if (curTab == sel) return
+                  val old = curTab
+                  curTab = sel
+                  val dir = if (sel > old) 1f else -1f
+                  for (i in pages.indices) {
+                      val v = pages[i]
+                      v.animate().cancel()
+                      if (i == sel) {
+                          v.visibility = View.VISIBLE
+                          if (old >= 0) {
+                              v.alpha = 0f
+                              v.translationX = dpf(28f) * dir
+                              v.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator(1.6f)).start()
+                          } else {
+                              v.alpha = 1f
+                              v.translationX = 0f
+                          }
+                          if (v is ScrollView) {
+                              val cc = v.getChildAt(0) as? ViewGroup
+                              if (cc != null) stagger(cc)
+                          }
+                      } else if (i == old) {
+                          v.animate().alpha(0f).translationX(-dpf(28f) * dir).setDuration(170).withEndAction {
+                              if (curTab != i) v.visibility = View.GONE
+                          }.start()
+                      } else {
+                          v.visibility = View.GONE
+                          v.alpha = 1f
+                          v.translationX = 0f
+                      }
+                  }
+              }
+
+              private fun stagger(col: ViewGroup) {
+                  for (i in 0 until col.childCount) {
+                      val v = col.getChildAt(i)
+                      v.alpha = 0f
+                      v.translationY = dpf(18f)
+                      v.animate().alpha(1f).translationY(0f).setStartDelay(60L * i).setDuration(380)
+                          .setInterpolator(DecelerateInterpolator(1.8f)).start()
+                  }
+              }
+
+              private fun pressable(v: View) {
+                  v.setOnTouchListener { view, e ->
+                      when (e.action) {
+                          MotionEvent.ACTION_DOWN -> view.animate().scaleX(0.96f).scaleY(0.96f).setDuration(90).start()
+                          MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                              view.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(2.2f)).start()
+                      }
+                      false
+                  }
+              }
+
+              // ---------- halaman Profil ----------
+              private fun sectionTitle(t: String): LinearLayout {
+                  val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  val bar = View(this).apply { setBackgroundColor(ACCENT) }
+                  r.addView(bar, lp(dp(3), dp(18)))
+                  r.addView(tv(t, 17f, TXT), lp(WRAP, WRAP, start = 10))
+                  return r
+              }
+
+              private fun statCard(title: String, res: Int): LinearLayout {
+                  val c = card()
+                  val h = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  h.addView(tv(title, 14f, TXT, true), lp(0, WRAP, 1f))
+                  h.addView(iconBox(res, 34))
+                  c.addView(h, lp(MATCH, WRAP))
+                  return c
+              }
+
+              private fun infoBox(label: String, value: String): Pair<LinearLayout, TextView> {
+                  val b = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = bg(16f, INNER_STROKE, INNER_A, INNER_B)
+                      setPadding(dp(12), dp(12), dp(12), dp(12))
+                  }
+                  b.addView(tv(label, 11f, MUTED))
+                  val v = tv(value, 14f, TXT, true).apply { maxLines = 3 }
+                  b.addView(v, lp(WRAP, WRAP, top = 4))
+                  return Pair(b, v)
+              }
+
+              private fun buildProfile(): View {
+                  val sv = ScrollView(this)
+                  sv.isVerticalScrollBarEnabled = false
+                  val col = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(4), dp(16), dp(140))
+                  }
+                  sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+
+                  // 1. Kartu profil VIP
+                  val c1 = card()
+                  val badge = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      background = pill(tint(ACCENT))
+                      setPadding(dp(10), dp(5), dp(12), dp(5))
+                  }
+                  badge.addView(icon(R.drawable.ic_person, 14, ACCENT))
+                  badge.addView(tv("ZenithOptimizer VIP", 13f, ACCENT, true), lp(WRAP, WRAP, start = 6))
+                  c1.addView(badge, lp(WRAP, WRAP))
+                  c1.addView(tv(tr("Berlaku Sampai: Selamanya", "Valid Until: Forever"), 13f, MUTED), lp(WRAP, WRAP, top = 8))
+                  col.addView(c1, lp(MATCH, WRAP))
+
+                  // 2. Info perangkat
+                  val c2 = card()
+                  val h2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  h2.addView(iconBox(R.drawable.ic_info, 34))
+                  h2.addView(tv(tr("Info Perangkat", "Device Info"), 16f, TXT, true), lp(WRAP, WRAP, start = 12))
+                  c2.addView(h2, lp(MATCH, WRAP))
+
+                  val man = Build.MANUFACTURER.replaceFirstChar { it.uppercase() }
+                  val devName = if (Build.MODEL.startsWith(Build.MANUFACTURER, true)) Build.MODEL else "$man ${Build.MODEL}"
+                  var chip = Build.HARDWARE
+                  if (Build.VERSION.SDK_INT >= 31) {
+                      val m = Build.SOC_MODEL
+                      if (!m.isNullOrEmpty() && !m.equals("unknown", true)) {
+                          chip = "${Build.SOC_MANUFACTURER} $m"
+                      }
+                  }
+                  val b1 = infoBox(tr("Nama Perangkat", "Device Name"), devName)
+                  val b2 = infoBox("Chipset", chip)
+                  val b3 = infoBox(tr("Versi Android", "Android Version"), "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                  val b4 = infoBox(tr("Suhu & Baterai", "Temp & Battery"), "--")
+                  devTemp = b4.second
+                  val r1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  r1.addView(b1.first, lp(0, MATCH, 1f))
+                  r1.addView(b2.first, lp(0, MATCH, 1f, start = 8))
+                  val r2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  r2.addView(b3.first, lp(0, MATCH, 1f))
+                  r2.addView(b4.first, lp(0, MATCH, 1f, start = 8))
+                  c2.addView(r1, lp(MATCH, WRAP, top = 12))
+                  c2.addView(r2, lp(MATCH, WRAP, top = 8))
+                  col.addView(c2, lp(MATCH, WRAP, top = 10))
+
+                  // 3. Shizuku
+                  shCard = card()
+                  val sr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  shBox = iconBox(R.drawable.ic_shield, 42)
+                  sr.addView(shBox)
+                  val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  shTitle = tv(tr("Shizuku Belum Aktif", "Shizuku Inactive"), 16f, TXT, true)
+                  shSub = tv("", 12f, MUTED)
+                  mid.addView(shTitle)
+                  mid.addView(shSub, lp(WRAP, WRAP, top = 4))
+                  sr.addView(mid, lp(0, WRAP, 1f, start = 12))
+                  shPill = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      background = pill(tint(RED))
+                      setPadding(dp(10), dp(6), dp(10), dp(6))
+                  }
+                  shDot = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(RED) } }
+                  shMark = ImageView(this)
+                  shPill.addView(shDot, lp(dp(8), dp(8)))
+                  shPill.addView(shMark, lp(dp(16), dp(16), start = 6))
+                  sr.addView(shPill, lp(WRAP, WRAP, start = 8))
+                  shCard.addView(sr, lp(MATCH, WRAP))
+                  shCard.setOnClickListener { shizukuClick() }
+                  pressable(shCard)
+                  col.addView(shCard, lp(MATCH, WRAP, top = 10))
+
+                  // 4. Pemantauan real-time
+                  col.addView(sectionTitle(tr("Pemantauan Real-time", "Real-time Monitoring")), lp(MATCH, WRAP, top = 20))
+
+                  val rt = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val cpuCard = statCard(tr("Kecepatan CPU", "CPU Speed"), R.drawable.ic_speed)
+                  val gf = FrameLayout(this)
+                  cpuGauge = Gauge(this)
+                  gf.addView(cpuGauge, FrameLayout.LayoutParams(MATCH, MATCH))
+                  val gc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+                  cpuVal = tv("--", 24f, ACCENT, true).apply { gravity = Gravity.CENTER; maxLines = 1 }
+                  gc.addView(cpuVal, lp(MATCH, WRAP))
+                  gc.addView(tv("GHz", 12f, MUTED), lp(WRAP, WRAP, top = 2))
+                  gf.addView(gc, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
+                  val gw = FrameLayout(this)
+                  gw.addView(gf, FrameLayout.LayoutParams(dp(116), dp(116), Gravity.CENTER))
+                  cpuCard.addView(gw, lp(MATCH, 0, 1f, top = 8))
+                  val cb = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  cpuMax = tv(tr("Maks", "Max") + " -- GHz", 12f, MUTED)
+                  cpuPct = tv("--", 14f, ACCENT, true)
+                  cb.addView(cpuMax, lp(0, WRAP, 1f))
+                  cb.addView(cpuPct)
+                  cpuCard.addView(cb, lp(MATCH, WRAP, top = 14))
+                  rt.addView(cpuCard, lp(0, MATCH, 1f))
+
+                  val rc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  val ramCard = statCard(tr("Penggunaan RAM", "RAM Usage"), R.drawable.ic_chip)
+                  val rr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+                  ramVal = tv("0", 30f, ACCENT, true)
+                  rr.addView(ramVal)
+                  rr.addView(tv("/ 100", 13f, MUTED), lp(WRAP, WRAP, start = 4))
+                  rr.addView(View(this), lp(0, 1, 1f))
+                  ramTotal = tv("Total -- GB", 12f, TXT)
+                  rr.addView(ramTotal)
+                  ramCard.addView(rr, lp(MATCH, WRAP, top = 10))
+                  ramBar = SegBar(this, 10)
+                  ramCard.addView(ramBar, lp(MATCH, dp(8), top = 12))
+                  rc.addView(ramCard, lp(MATCH, WRAP))
+
+                  val stCard = statCard(tr("Penyimpanan", "Storage"), R.drawable.ic_storage)
+                  val sr2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+                  stVal = tv("0", 30f, ACCENT, true)
+                  sr2.addView(stVal)
+                  sr2.addView(tv("/ 100", 13f, MUTED), lp(WRAP, WRAP, start = 4))
+                  sr2.addView(View(this), lp(0, 1, 1f))
+                  stTotal = tv("Total -- GB", 12f, TXT)
+                  sr2.addView(stTotal)
+                  stCard.addView(sr2, lp(MATCH, WRAP, top = 10))
+                  stBar = LineBar(this)
+                  stCard.addView(stBar, lp(MATCH, dp(8), top = 12))
+                  rc.addView(stCard, lp(MATCH, WRAP, top = 10))
+                  rt.addView(rc, lp(0, WRAP, 1.1f, start = 10))
+                  col.addView(rt, lp(MATCH, WRAP, top = 10))
+
+                  val netCard = card()
+                  val nh = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  nh.addView(iconBox(R.drawable.ic_wifi, 34))
+                  nh.addView(tv(tr("Jaringan", "Network"), 15f, TXT, true), lp(0, WRAP, 1f, start = 12))
+                  netBadge = tv("--", 12f, ACCENT, true).apply {
+                      background = pill(tint(ACCENT))
+                      setPadding(dp(12), dp(5), dp(12), dp(5))
+                  }
+                  nh.addView(netBadge)
+                  netCard.addView(nh, lp(MATCH, WRAP))
+                  val nr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+                  netVal = tv("--", 30f, ACCENT, true)
+                  nr.addView(netVal)
+                  nr.addView(tv("ms", 13f, MUTED), lp(WRAP, WRAP, start = 6))
+                  nr.addView(View(this), lp(0, 1, 1f))
+                  nr.addView(tv("8.8.8.8", 14f, TXT))
+                  netCard.addView(nr, lp(MATCH, WRAP, top = 12))
+                  netBar = SegBar(this, 5)
+                  netCard.addView(netBar, lp(MATCH, dp(6), top = 12))
+                  col.addView(netCard, lp(MATCH, WRAP, top = 10))
+
+                  // 5. Dukung kami
+                  col.addView(sectionTitle(tr("Dukung Kami", "Support Us")), lp(MATCH, WRAP, top = 20))
+                  val dc = card()
+                  val dr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  dr.addView(iconBox(R.drawable.ic_campaign, 42))
+                  val dm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  dm.addView(tv(tr("Gabung Saluran Resmi", "Join Official Channel"), 15f, TXT, true))
+                  dm.addView(tv(tr("Pantau pembaruan, info penting, dan pengumuman resmi secara langsung.", "Get updates, important info and official announcements live."), 12f, MUTED), lp(WRAP, WRAP, top = 4))
+                  dr.addView(dm, lp(0, WRAP, 1f, start = 12))
+                  dc.addView(dr, lp(MATCH, WRAP))
+                  val br = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  br.addView(socialBtn(R.drawable.ic_whatsapp, tr("Saluran WA", "WhatsApp"), 0xFF25D366.toInt()) { openUrl(WA_URL) }, lp(0, dp(44), 1f))
+                  br.addView(socialBtn(R.drawable.ic_tiktok, "TikTok", TXT) { openUrl(TT_URL) }, lp(0, dp(44), 1f, start = 10))
+                  dc.addView(br, lp(MATCH, WRAP, top = 14))
+                  col.addView(dc, lp(MATCH, WRAP, top = 10))
+
+                  val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
+                  val foot = tv("${Build.MODEL} · Android ${Build.VERSION.RELEASE} · $abi", 12f, MUTED).apply { gravity = Gravity.CENTER }
+                  col.addView(foot, lp(MATCH, WRAP, top = 16))
+                  return sv
+              }
+
+              private fun roundBtn(res: Int, onClick: () -> Unit): FrameLayout {
+                  val f = FrameLayout(this)
+                  f.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(ACCENT)) }
+                  val i = ImageView(this)
+                  i.setImageResource(res)
+                  i.setColorFilter(ACCENT)
+                  f.addView(i, FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                  f.setOnClickListener { onClick() }
+                  return f
+              }
+
+              private fun socialBtn(res: Int, label: String, color: Int, onClick: () -> Unit): LinearLayout {
+                  val b = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER
+                      background = GradientDrawable().apply {
+                          cornerRadius = dpf(14f)
+                          setColor(tint(color))
+                          setStroke(dp(1), (color and 0x00FFFFFF) or 0x55000000)
+                      }
+                      setOnClickListener { onClick() }
+                  }
+                  pressable(b)
+                  b.addView(icon(res, 20, color))
+                  b.addView(tv(label, 14f, color, true), lp(WRAP, WRAP, start = 8))
+                  return b
+              }
+
+              // ---------- halaman Pengaturan ----------
+              
+              private fun choose(key: String, value: String) {
+                  val def = if (key == "theme") "merah" else "system"
+                  if ((prefs.getString(key, def) ?: def) == value) return
+                  prefs.edit().putString(key, value).putBoolean("reopen", true).apply()
+                  recreate()
+              }
+
+              private fun settingRow(dot: Int?, label: String, selected: Boolean, onClick: () -> Unit): LinearLayout {
+                  val r = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(14), 0, dp(14), 0)
+                      if (selected) background = GradientDrawable().apply { cornerRadius = dpf(14f); setColor(tint(ACCENT)) }
+                      setOnClickListener { onClick() }
+                  }
+                  pressable(r)
+                  var start = 0
+                  if (dot != null) {
+                      val d = View(this)
+                      d.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dot); setStroke(dp(1), MUTED) }
+                      r.addView(d, lp(dp(22), dp(22)))
+                      start = 14
+                  }
+                  r.addView(tv(label, 15f, TXT, selected), lp(0, WRAP, 1f, start = start))
+                  if (selected) {
+                      r.addView(icon(R.drawable.ic_check, 20, ACCENT))
+                  } else {
+                      val ring = View(this)
+                      ring.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(2), DIM) }
+                      r.addView(ring, lp(dp(18), dp(18)))
+                  }
+                  return r
+              }
+
+              private fun buildSettings(): View {
+                  val sv = ScrollView(this)
+                  sv.isVerticalScrollBarEnabled = false
+                  val col = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(16), dp(16), dp(140))
+                  }
+                  sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+
+                  col.addView(sectionTitle(tr("Bahasa", "Language")), lp(MATCH, WRAP))
+                  val curLang = prefs.getString("lang", "system") ?: "system"
+                  val lc = card()
+                  lc.setPadding(dp(8), dp(8), dp(8), dp(8))
+                  val langs = listOf("system" to tr("Default Sistem", "System Default"), "id" to "Indonesia", "en" to "English")
+                  langs.forEachIndexed { i, (k, name) ->
+                      lc.addView(settingRow(null, name, curLang == k) { choose("lang", k) }, lp(MATCH, dp(52), top = if (i == 0) 0 else 4))
+                  }
+                  col.addView(lc, lp(MATCH, WRAP, top = 12))
+
+                  col.addView(sectionTitle(tr("Tema & Warna", "Theme & Color")), lp(MATCH, WRAP, top = 24))
+                  val curTheme = prefs.getString("theme", "merah") ?: "merah"
+                  val tc = card()
+                  tc.setPadding(dp(8), dp(8), dp(8), dp(8))
+                  val themes = listOf(
+                      Triple("putih", tr("Putih", "White"), Color.WHITE),
+                      Triple("hitam", tr("Hitam", "Black"), Color.BLACK),
+                      Triple("merah", tr("Merah", "Red"), 0xFFE53E3E.toInt()),
+                      Triple("biru", tr("Biru", "Blue"), 0xFF3B82F6.toInt())
+                  )
+                  themes.forEachIndexed { i, (k, name, dot) ->
+                      tc.addView(settingRow(dot, name, curTheme == k) { choose("theme", k) }, lp(MATCH, dp(52), top = if (i == 0) 0 else 4))
+                  }
+                  col.addView(tc, lp(MATCH, WRAP, top = 12))
+                  return sv
+              }
+
+              private class AppItem(val label: String, val pkg: String, val system: Boolean, val game: Boolean, val enabled: Boolean, val info: ApplicationInfo)
+
+              private class AppHolder(val icon: ImageView, val name: TextView, val pkg: TextView, val badge: TextView)
+
+              private inner class AppAdapter : BaseAdapter() {
+                  var data: List<AppItem> = emptyList()
+                  override fun getCount() = data.size
+                  override fun getItem(p: Int): Any = data[p]
+                  override fun getItemId(p: Int) = p.toLong()
+                  override fun getView(p: Int, cv: View?, parent: ViewGroup?): View {
+                      val row = (cv as? LinearLayout) ?: makeRow()
+                      val h = row.tag as AppHolder
+                      val a = data[p]
+                      h.name.text = a.label
+                      h.pkg.text = a.pkg
+                      when {
+                          !a.enabled -> {
+                              h.badge.visibility = View.VISIBLE
+                              h.badge.text = tr("Nonaktif", "Disabled")
+                              h.badge.setTextColor(RED)
+                              h.badge.background = pill(tint(RED))
+                          }
+                          a.game -> {
+                              h.badge.visibility = View.VISIBLE
+                              h.badge.text = "Game"
+                              h.badge.setTextColor(ACCENT)
+                              h.badge.background = pill(tint(ACCENT))
+                          }
+                          a.system -> {
+                              h.badge.visibility = View.VISIBLE
+                              h.badge.text = tr("Sistem", "System")
+                              h.badge.setTextColor(MUTED)
+                              h.badge.background = pill(tint(MUTED))
+                          }
+                          else -> h.badge.visibility = View.GONE
+                      }
+                      h.icon.tag = a.pkg
+                      val cached = iconCache.get(a.pkg)
+                      if (cached != null) {
+                          h.icon.setImageDrawable(cached)
+                      } else {
+                          h.icon.setImageDrawable(null)
+                          iconPool.execute {
+                              val d = try { a.info.loadIcon(packageManager) } catch (e: Exception) { null }
+                              if (d != null) {
+                                  iconCache.put(a.pkg, d)
+                                  runOnUiThread { if (h.icon.tag == a.pkg) h.icon.setImageDrawable(d) }
+                              }
+                          }
+                      }
+                      return row
+                  }
+              }
+
+              private fun makeRow(): LinearLayout {
+                  val row = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      background = bg(16f)
+                      setPadding(dp(12), dp(10), dp(12), dp(10))
+                  }
+                  val ic = ImageView(this)
+                  ic.scaleType = ImageView.ScaleType.FIT_CENTER
+                  row.addView(ic, lp(dp(40), dp(40)))
+                  val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  val name = tv("", 14f, TXT, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+                  val pk = tv("", 11f, MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+                  col.addView(name)
+                  col.addView(pk, lp(WRAP, WRAP, top = 3))
+                  row.addView(col, lp(0, WRAP, 1f, start = 12))
+                  val badge = tv("", 11f, ACCENT, true).apply {
+                      setPadding(dp(10), dp(4), dp(10), dp(4))
+                      visibility = View.GONE
+                  }
+                  row.addView(badge, lp(WRAP, WRAP, start = 8))
+                  row.tag = AppHolder(ic, name, pk, badge)
+                  return row
+              }
+
+              private fun updateChips() {
+                  for (i in appChips.indices) {
+                      val on = i == appFilter
+                      val ch = appChips[i]
+                      ch.setTextColor(if (on) ACCENT else MUTED)
+                      ch.background = if (on) pill(tint(ACCENT)) else GradientDrawable().apply {
+                          cornerRadius = dpf(40f)
+                          setColor(Color.TRANSPARENT)
+                          setStroke(dp(1), INNER_STROKE)
+                      }
+                  }
+              }
+
+              private fun applyFilter() {
+                  val q = appQuery.lowercase()
+                  val res = allApps.filter { a ->
+                      val okF = when (appFilter) {
+                          1 -> a.game
+                          2 -> !a.system
+                          3 -> a.system
+                          else -> true
+                      }
+                      okF && (q.isEmpty() || a.label.lowercase().contains(q) || a.pkg.lowercase().contains(q))
+                  }
+                  appAdapter.data = res
+                  appAdapter.notifyDataSetChanged()
+                  appCount.text = if (loadingApps && allApps.isEmpty()) tr("Memuat aplikasi...", "Loading apps...") else "${res.size} " + tr("aplikasi", "apps")
+              }
+
+              private fun loadApps() {
+                  if (loadingApps) return
+                  loadingApps = true
+                  Thread {
+                      val pm = packageManager
+                      val list: List<AppItem> = try {
+                          pm.getInstalledApplications(0).map { ai ->
+                              val f = ai.flags
+                              AppItem(
+                                  pm.getApplicationLabel(ai).toString(), ai.packageName,
+                                  (f and ApplicationInfo.FLAG_SYSTEM) != 0,
+                                  ai.category == ApplicationInfo.CATEGORY_GAME || (f and ApplicationInfo.FLAG_IS_GAME) != 0,
+                                  ai.enabled, ai
+                              )
+                          }.sortedBy { it.label.lowercase() }
+                      } catch (e: Exception) {
+                          emptyList()
+                      }
+                      runOnUiThread {
+                          loadingApps = false
+                          allApps = list
+                          applyFilter()
+                      }
+                  }.start()
+              }
+
+              private fun launchApp(a: AppItem) {
+                  try {
+                      val i = packageManager.getLaunchIntentForPackage(a.pkg)
+                      if (i != null) startActivity(i)
+                      else Toast.makeText(this, tr("Aplikasi ini tidak bisa dibuka", "This app cannot be opened"), Toast.LENGTH_SHORT).show()
+                  } catch (e: Exception) {
+                      Toast.makeText(this, tr("Aplikasi ini tidak bisa dibuka", "This app cannot be opened"), Toast.LENGTH_SHORT).show()
+                  }
+              }
+
+              private fun appDetails(a: AppItem) {
+                  try {
+                      startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)))
+                  } catch (e: Exception) {
+                  }
+              }
+
+              private fun buildApps(): View {
+                  val page = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      isFocusableInTouchMode = true
+                  }
+                  val topBox = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(12), dp(16), dp(8))
+                  }
+                  val search = EditText(this).apply {
+                      hint = tr("Cari aplikasi...", "Search apps...")
+                      setHintTextColor(MUTED)
+                      setTextColor(TXT)
+                      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                      isSingleLine = true
+                      background = bg(16f, INNER_STROKE, INNER_A, INNER_B)
+                      setPadding(dp(16), dp(12), dp(16), dp(12))
+                      addTextChangedListener(object : TextWatcher {
+                          override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                          override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                          override fun afterTextChanged(s: Editable?) {
+                              appQuery = s?.toString()?.trim() ?: ""
+                              applyFilter()
+                          }
+                      })
+                  }
+                  topBox.addView(search, lp(MATCH, WRAP))
+                  val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val names = listOf(tr("Semua", "All"), "Game", tr("Pengguna", "User"), tr("Sistem", "System"))
+                  names.forEachIndexed { i, n ->
+                      val ch = tv(n, 13f, MUTED, true).apply {
+                          setPadding(dp(14), dp(7), dp(14), dp(7))
+                          setOnClickListener {
+                              appFilter = i
+                              updateChips()
+                              applyFilter()
+                          }
+                      }
+                      pressable(ch)
+                    appChips.add(ch)
+                      chipRow.addView(ch, lp(WRAP, WRAP, start = if (i == 0) 0 else 8))
+                  }
+                  topBox.addView(chipRow, lp(MATCH, WRAP, top = 10))
+                  appCount = tv("", 12f, MUTED)
+                  topBox.addView(appCount, lp(WRAP, WRAP, top = 10))
+                  page.addView(topBox, lp(MATCH, WRAP))
+
+                  val lv = ListView(this)
+                  lv.divider = ColorDrawable(Color.TRANSPARENT)
+                  lv.dividerHeight = dp(8)
+                  lv.selector = ColorDrawable(Color.TRANSPARENT)
+                  lv.cacheColorHint = Color.TRANSPARENT
+                  lv.isVerticalScrollBarEnabled = false
+                  lv.overScrollMode = View.OVER_SCROLL_NEVER
+                  lv.clipToPadding = false
+                  lv.setPadding(dp(16), dp(4), dp(16), dp(140))
+                  appAdapter = AppAdapter()
+                  lv.adapter = appAdapter
+                  lv.setOnItemClickListener { _, _, pos, _ -> showAppDetail(appAdapter.data[pos]) }
+                  lv.setOnItemLongClickListener { _, _, pos, _ ->
+                      appDetails(appAdapter.data[pos])
+                      true
+                  }
+                  page.addView(lv, lp(MATCH, 0, 1f))
+                  updateChips()
+                  appsBuilt = true
+                  loadApps()
+                  applyFilter()
+                  return page
+              }
+
+              // ---------- overlay, sheet, shell ----------
+              private val overlays = ArrayList<View>()
+              private var botInset = 0
+
+              private fun pushOverlay(v: View) {
+                  root.addView(v, FrameLayout.LayoutParams(MATCH, MATCH))
+                  overlays.add(v)
+                  if (v.tag == "sheet") {
+                      val s = (v as ViewGroup).getChildAt(0)
+                      v.alpha = 0f
+                      s.translationY = dpf(360f)
+                      v.animate().alpha(1f).setDuration(200).start()
+                      s.animate().translationY(0f).setDuration(300).setInterpolator(DecelerateInterpolator(1.8f)).start()
+                  } else {
+                      v.alpha = 0f
+                      v.translationX = dpf(36f)
+                      v.animate().alpha(1f).translationX(0f).setDuration(250).setInterpolator(DecelerateInterpolator(1.6f)).start()
+                  }
+              }
+
+              private fun popOverlay() {
+                  if (overlays.isEmpty()) return
+                  val v = overlays.removeAt(overlays.size - 1)
+                  if (v.tag == "sheet") {
+                      val s = (v as ViewGroup).getChildAt(0)
+                      s.animate().translationY(dpf(360f)).setDuration(210).start()
+                      v.animate().alpha(0f).setDuration(230).withEndAction { root.removeView(v) }.start()
+                  } else {
+                      v.animate().alpha(0f).translationX(dpf(36f)).setDuration(190).withEndAction { root.removeView(v) }.start()
+                  }
+              }
+
+              override fun onBackPressed() {
+                  if (overlays.isNotEmpty()) popOverlay() else super.onBackPressed()
+              }
+
+              private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+              private fun shellOk(out: String?) = out != null && !out.contains("Exception", true) && !out.contains("Error", true)
+
+              private fun execShell(cmd: String, quiet: Boolean = false, cb: (String?) -> Unit) {
+                  if (shizukuState() != 2) {
+                      if (!quiet) toast(tr("Aktifkan Shizuku dulu", "Activate Shizuku first"))
+                      cb(null)
+                      return
+                  }
+                  Thread {
+                      val out = shizukuExec("$cmd 2>&1")
+                      runOnUiThread { cb(out) }
+                  }.start()
+              }
+
+              inner class Toggle(ctx: Context) : View(ctx) {
+                  var on = false
+                      private set
+                  var onChange: ((Boolean) -> Unit)? = null
+                  private var k = 0f
+                  private var ka: ValueAnimator? = null
+                  private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                  private val argb = ArgbEvaluator()
+
+                  init {
+                      setOnClickListener {
+                          val nv = !on
+                          setOn(nv, true)
+                          onChange?.invoke(nv)
+                      }
+                  }
+
+                  fun setOn(v: Boolean, animate: Boolean) {
+                      on = v
+                      ka?.cancel()
+                      val to = if (v) 1f else 0f
+                      if (!animate || width == 0) {
+                          k = to
+                          invalidate()
+                          return
+                      }
+                      ka = ValueAnimator.ofFloat(k, to).apply {
+                          duration = 200
+                          addUpdateListener { k = it.animatedValue as Float; invalidate() }
+                          start()
+                      }
+                  }
+
+                  override fun onMeasure(wSpec: Int, hSpec: Int) {
+                      setMeasuredDimension(dp(50), dp(30))
+                  }
+
+                  override fun onDraw(c: Canvas) {
+                      val w = width.toFloat()
+                      val h = height.toFloat()
+                      val r = h / 2
+                      p.style = Paint.Style.FILL
+                      p.color = argb.evaluate(k, ACCENT and 0x00FFFFFF, ACCENT) as Int
+                      c.drawRoundRect(0f, 0f, w, h, r, r, p)
+                      p.style = Paint.Style.STROKE
+                      p.strokeWidth = dpf(2f)
+                      p.color = argb.evaluate(k, DIM, ACCENT) as Int
+                      c.drawRoundRect(dpf(1f), dpf(1f), w - dpf(1f), h - dpf(1f), r, r, p)
+                      p.style = Paint.Style.FILL
+                      p.color = argb.evaluate(k, MUTED, ON_ACCENT) as Int
+                      c.drawCircle(r + (w - 2 * r) * k, r, h * (0.28f + 0.08f * k), p)
+                  }
+              }
+
+              private fun neutralBox(res: Int): FrameLayout {
+                  val f = FrameLayout(this)
+                  f.background = GradientDrawable().apply { cornerRadius = dpf(12f); setColor(tint(MUTED)) }
+                  val i = ImageView(this)
+                  i.setImageResource(res)
+                  i.setColorFilter(MUTED)
+                  f.addView(i, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
+                  f.layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                  return f
+              }
+
+              private fun divider(): View = View(this).apply { setBackgroundColor(DIVIDER) }
+
+              private fun infoChip(s: String) = tv(s, 11f, MUTED).apply {
+                  background = pill(tint(MUTED))
+                  setPadding(dp(9), dp(3), dp(9), dp(3))
+              }
+
+              private fun toggleRow(res: Int, title: String, desc: String, init: Boolean, small: String? = null): Pair<LinearLayout, Toggle> {
+                  val r = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(0, dp(10), 0, dp(10))
+                  }
+                  r.addView(neutralBox(res))
+                  val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  if (small != null) col.addView(tv(small, 10f, MUTED).apply { typeface = Typeface.MONOSPACE })
+                  col.addView(tv(title, 14f, TXT, true), lp(WRAP, WRAP, top = if (small != null) 2 else 0))
+                  if (desc.isNotEmpty()) col.addView(tv(desc, 11f, MUTED), lp(WRAP, WRAP, top = 3))
+                  r.addView(col, lp(0, WRAP, 1f, start = 12))
+                  val tg = Toggle(this)
+                  tg.setOn(init, false)
+                  r.addView(tg, lp(WRAP, WRAP, start = 10))
+                  return Pair(r, tg)
+              }
+
+              private fun collapsible(tt: TextView, desc: String, content: LinearLayout, onFirstOpen: () -> Unit): LinearLayout {
+                  val c = card()
+                  val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  val tcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  tcol.addView(tt)
+                  tcol.addView(tv(desc, 11f, MUTED), lp(WRAP, WRAP, top = 3))
+                  head.addView(tcol, lp(0, WRAP, 1f))
+                  val arrow = icon(R.drawable.ic_more, 22, MUTED)
+                  head.addView(arrow)
+                  c.addView(head, lp(MATCH, WRAP))
+                  content.visibility = View.GONE
+                  c.addView(content, lp(MATCH, WRAP, top = 8))
+                  var opened = false
+                  head.setOnClickListener {
+                      val show = content.visibility != View.VISIBLE
+                      content.visibility = if (show) View.VISIBLE else View.GONE
+                      arrow.setImageResource(if (show) R.drawable.ic_less else R.drawable.ic_more)
+                      if (show && !opened) {
+                          opened = true
+                          onFirstOpen()
+                      }
+                  }
+                  return c
+              }
+
+              private fun modeCmd(mode: String, pkg: String): String = when (mode) {
+                  "battery" -> "(cmd game set --mode battery $pkg || cmd game mode battery $pkg); cmd deviceidle whitelist -$pkg; cmd appops set $pkg RUN_ANY_IN_BACKGROUND ignore; cmd activity set-standby-bucket $pkg rare"
+                  "performa" -> "(cmd game set --mode performance $pkg || cmd game mode performance $pkg); cmd deviceidle whitelist +$pkg; cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow; cmd activity set-standby-bucket $pkg active"
+                  else -> "(cmd game set --mode standard $pkg || cmd game mode standard $pkg); cmd deviceidle whitelist -$pkg; cmd appops set $pkg RUN_ANY_IN_BACKGROUND default; cmd activity set-standby-bucket $pkg working_set"
+              }
+
+              private fun showModeSheet(modes: List<Triple<String, String, String>>, cur: String, onPick: (String) -> Unit) {
+                  val scrim = FrameLayout(this)
+                  scrim.setBackgroundColor(0x99000000.toInt())
+                  scrim.tag = "sheet"
+                  scrim.isClickable = true
+                  scrim.setOnClickListener { popOverlay() }
+                  val sheet = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      isClickable = true
+                      background = GradientDrawable().apply {
+                          setColor(CARD_B)
+                          val r = dpf(26f)
+                          cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                          setStroke(dp(1), STROKE)
+                      }
+                      setPadding(dp(20), dp(12), dp(20), dp(22) + botInset)
+                  }
+                  val handle = View(this)
+                  handle.background = pill(DIM)
+                  sheet.addView(handle, lp(dp(40), dp(4)).also { it.gravity = Gravity.CENTER_HORIZONTAL })
+                  sheet.addView(tv(tr("Pilih Mode", "Select Mode"), 20f, TXT, true), lp(WRAP, WRAP, top = 18))
+                  sheet.addView(
+                      tv(tr("Atur prioritas daya dan performa untuk app ini. Perubahan diterapkan lewat Shizuku.", "Set power and performance priority for this app. Applied via Shizuku."), 12f, MUTED),
+                      lp(WRAP, WRAP, top = 6)
+                  )
+                  for ((key, name, desc) in modes) {
+                      val on = key == cur
+                      val row = LinearLayout(this).apply {
+                          orientation = LinearLayout.HORIZONTAL
+                          gravity = Gravity.CENTER_VERTICAL
+                          setPadding(dp(14), dp(14), dp(14), dp(14))
+                          background = if (on) GradientDrawable().apply {
+                              cornerRadius = dpf(16f)
+                              setColor(tint(ACCENT))
+                              setStroke(dp(1), ACCENT)
+                          } else bg(16f, INNER_STROKE, INNER_A, INNER_B)
+                          setOnClickListener {
+                              onPick(key)
+                              popOverlay()
+                          }
+                      }
+                      pressable(row)
+                      val rd = View(this)
+                      rd.background = GradientDrawable().apply {
+                          shape = GradientDrawable.OVAL
+                          if (on) {
+                              setColor(ACCENT)
+                              setStroke(dp(5), tint(ACCENT))
+                          } else {
+                              setColor(Color.TRANSPARENT)
+                              setStroke(dp(2), MUTED)
+                          }
+                      }
+                      row.addView(rd, lp(dp(22), dp(22)))
+                      val tc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                      tc.addView(tv(name, 15f, TXT, true))
+                      tc.addView(tv(desc, 12f, MUTED), lp(WRAP, WRAP, top = 3))
+                      row.addView(tc, lp(0, WRAP, 1f, start = 14))
+                      sheet.addView(row, lp(MATCH, WRAP, top = 10))
+                  }
+                  scrim.addView(sheet, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
+                  pushOverlay(scrim)
+              }
+
+              private fun showAppDetail(a: AppItem) {
+                  val pm = packageManager
+                  val pkg = a.pkg
+                  val page = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(BG1, BG2, BG3))
+                      isClickable = true
+                  }
+                  val hd = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(dp(16), topInset + dp(12), dp(16), dp(10))
+                  }
+                  val back = iconBox(R.drawable.ic_back, 36)
+                  back.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(ACCENT)) }
+                  back.setOnClickListener { popOverlay() }
+                  pressable(back)
+                  hd.addView(back, lp(dp(36), dp(36)))
+                  hd.addView(tv(tr("Kelola Aplikasi", "Manage App"), 20f, TXT, true), lp(WRAP, WRAP, start = 12))
+                  page.addView(hd, lp(MATCH, WRAP))
+                  page.addView(divider(), lp(MATCH, dp(1)))
+                  val sv = ScrollView(this)
+                  sv.isVerticalScrollBarEnabled = false
+                  val col = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(dp(16), dp(14), dp(16), dp(40) + botInset)
+                  }
+                  sv.addView(col, ViewGroup.LayoutParams(MATCH, WRAP))
+                  page.addView(sv, lp(MATCH, 0, 1f))
+
+                  var refresh: () -> Unit = {}
+
+                  // ---- kartu utama
+                  val c1 = card()
+                  val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  val ic = ImageView(this)
+                  ic.setImageDrawable(iconCache.get(pkg) ?: try { a.info.loadIcon(pm) } catch (e: Exception) { null })
+                  top.addView(ic, lp(dp(52), dp(52)))
+                  val nm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  nm.addView(tv(a.label, 17f, TXT, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                  nm.addView(tv(pkg, 12f, MUTED).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, lp(WRAP, WRAP, top = 2))
+                  val pi = try { pm.getPackageInfo(pkg, 0) } catch (e: Exception) { null }
+                  val vcode = if (pi == null) 0L else if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else pi.versionCode.toLong()
+                  val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  chips.addView(infoChip("v${pi?.versionName ?: "?"} ($vcode)"))
+                  chips.addView(infoChip("UID ${a.info.uid}"), lp(WRAP, WRAP, start = 6))
+                  nm.addView(chips, lp(WRAP, WRAP, top = 8))
+                  top.addView(nm, lp(0, WRAP, 1f, start = 12))
+                  val play = FrameLayout(this)
+                  play.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(ACCENT)) }
+                  val pic = ImageView(this)
+                  pic.setImageResource(R.drawable.ic_play)
+                  pic.setColorFilter(ACCENT)
+                  play.addView(pic, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+                  play.setOnClickListener { launchApp(a) }
+                  pressable(play)
+                  top.addView(play, lp(dp(44), dp(44), start = 8))
+                  c1.addView(top, lp(MATCH, WRAP))
+
+                  // ---- pilih mode
+                  val modes = listOf(
+                      Triple("battery", "Battery", tr("Hemat daya: batasi aktivitas latar belakang dan turunkan prioritas app.", "Save power: restrict background activity and lower app priority.")),
+                      Triple("seimbang", tr("Seimbang", "Balanced"), tr("Pengaturan bawaan sistem, keseimbangan daya dan performa.", "System default, balanced power and performance.")),
+                      Triple("performa", tr("Performa", "Performance"), tr("Prioritas tertinggi: bebas hemat baterai, latar belakang diizinkan, mode game performa.", "Highest priority: no battery limits, background allowed, performance game mode."))
+                  )
+                  var curMode = prefs.getString("mode_$pkg", "seimbang") ?: "seimbang"
+                  fun modeName(k: String) = modes.first { it.first == k }.second
+                  c1.addView(divider(), lp(MATCH, dp(1), top = 14))
+                  val modeRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(0, dp(12), 0, dp(2))
+                  }
+                  modeRow.addView(neutralBox(R.drawable.ic_speed))
+                  val mcol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  mcol.addView(tv(tr("Pilih Mode", "Select Mode"), 14f, TXT, true))
+                  mcol.addView(tv(tr("Atur prioritas daya dan performa untuk app ini.", "Set power and performance priority for this app."), 11f, MUTED), lp(WRAP, WRAP, top = 3))
+                  modeRow.addView(mcol, lp(0, WRAP, 1f, start = 12))
+                  val modePill = tv(modeName(curMode), 12f, ACCENT, true).apply {
+                      background = pill(tint(ACCENT))
+                      setPadding(dp(12), dp(6), dp(12), dp(6))
+                  }
+                  modeRow.addView(modePill, lp(WRAP, WRAP, start = 8))
+                  modeRow.addView(icon(R.drawable.ic_chevron, 20, MUTED))
+                  modeRow.setOnClickListener {
+                      showModeSheet(modes, curMode) { k ->
+                          if (k != curMode) {
+                              curMode = k
+                              prefs.edit().putString("mode_$pkg", k).apply()
+                              modePill.text = modeName(k)
+                              execShell(modeCmd(k, pkg)) { out ->
+                                  if (out != null) {
+                                      toast(tr("Mode ${modeName(k)} diterapkan", "${modeName(k)} mode applied"))
+                                      refresh()
+                                  }
+                              }
+                          }
+                      }
+                  }
+                  pressable(modeRow)
+                  c1.addView(modeRow, lp(MATCH, WRAP))
+
+                  // ---- tombol aksi
+                  fun act(res: Int, label: String, color: Int, click: () -> Unit): LinearLayout {
+                      val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+                      val circ = FrameLayout(this)
+                      circ.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tint(color)) }
+                      val im = ImageView(this)
+                      im.setImageResource(res)
+                      im.setColorFilter(color)
+                      circ.addView(im, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+                      b.addView(circ, lp(dp(48), dp(48)))
+                      b.addView(tv(label, 11f, color), lp(WRAP, WRAP, top = 6))
+                      b.setOnClickListener { click() }
+                      pressable(b)
+                      return b
+                  }
+                  val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  actions.addView(act(R.drawable.ic_stop, tr("Paksa berhenti", "Force stop"), TXT) {
+                      execShell("am force-stop $pkg") { if (it != null) toast(tr("Aplikasi dihentikan", "App stopped")) }
+                  }, lp(0, WRAP, 1f))
+                  actions.addView(act(R.drawable.ic_sweep, tr("Hapus cache", "Clear cache"), TXT) {
+                      execShell("pm clear --cache-only $pkg || rm -rf /sdcard/Android/data/$pkg/cache/* /sdcard/Android/data/$pkg/code_cache/*") {
+                          if (it != null) toast(tr("Cache dihapus", "Cache cleared"))
+                      }
+                  }, lp(0, WRAP, 1f))
+                  actions.addView(act(R.drawable.ic_trash, tr("Hapus data", "Clear data"), RED) {
+                      AlertDialog.Builder(this)
+                          .setTitle(tr("Hapus data?", "Clear data?"))
+                          .setMessage(tr("Semua data ${a.label} akan dihapus permanen.", "All ${a.label} data will be permanently deleted."))
+                          .setPositiveButton(tr("Hapus", "Delete")) { _, _ ->
+                              execShell("pm clear $pkg") { if (it != null) toast(tr("Data dihapus", "Data cleared")) }
+                          }
+                          .setNegativeButton(tr("Batal", "Cancel"), null)
+                          .show()
+                  }, lp(0, WRAP, 1f))
+                  actions.addView(act(R.drawable.ic_remove, tr("Copot", "Uninstall"), RED) {
+                      try {
+                          startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+                      } catch (e: Exception) {
+                          toast(tr("Tidak bisa mencopot aplikasi ini", "Cannot uninstall this app"))
+                      }
+                  }, lp(0, WRAP, 1f))
+                  c1.addView(actions, lp(MATCH, WRAP, top = 16))
+                  col.addView(c1, lp(MATCH, WRAP))
+
+                  // ---- umum
+                  col.addView(sectionTitle(tr("Umum", "General")), lp(MATCH, WRAP, top = 20))
+                  val cu = card()
+                  val pw = getSystemService(PowerManager::class.java)
+                  val rb = toggleRow(R.drawable.ic_battery, tr("Baterai tanpa batasan", "Unrestricted battery"),
+                      tr("Dikecualikan dari optimasi baterai, sehingga Android tidak menunda atau menghentikannya saat perangkat diam.", "Exempt from battery optimization so Android will not defer or stop it while idle."),
+                      pw.isIgnoringBatteryOptimizations(pkg))
+                  val rg = toggleRow(R.drawable.ic_sync, tr("Aktivitas latar belakang", "Background activity"),
+                      tr("Saat nonaktif, Android mencegah aplikasi berjalan di latar belakang (RUN_ANY_IN_BACKGROUND).", "When off, Android prevents the app from running in the background (RUN_ANY_IN_BACKGROUND)."), true)
+                  val ra = toggleRow(R.drawable.ic_power, tr("Aplikasi aktif", "App enabled"),
+                      tr("Saat nonaktif, aplikasi dinonaktifkan: hilang dari launcher dan tidak bisa berjalan sampai diaktifkan lagi. Datanya tetap tersimpan.", "When off, the app is disabled: hidden from the launcher and cannot run until re-enabled. Its data is kept."),
+                      a.info.enabled)
+                  rb.second.onChange = { nv ->
+                      execShell(if (nv) "cmd deviceidle whitelist +$pkg" else "cmd deviceidle whitelist -$pkg") { if (!shellOk(it)) rb.second.setOn(!nv, true) }
+                  }
+                  rg.second.onChange = { nv ->
+                      execShell("cmd appops set $pkg RUN_ANY_IN_BACKGROUND " + (if (nv) "allow" else "ignore")) { if (!shellOk(it)) rg.second.setOn(!nv, true) }
+                  }
+                  ra.second.onChange = { nv ->
+                      execShell(if (nv) "pm enable $pkg" else "pm disable-user --user 0 $pkg") { if (!shellOk(it)) ra.second.setOn(!nv, true) }
+                  }
+                  cu.addView(rb.first, lp(MATCH, WRAP))
+                  cu.addView(divider(), lp(MATCH, dp(1)))
+                  cu.addView(rg.first, lp(MATCH, WRAP))
+                  cu.addView(divider(), lp(MATCH, dp(1)))
+                  cu.addView(ra.first, lp(MATCH, WRAP))
+                  col.addView(cu, lp(MATCH, WRAP, top = 10))
+                  refresh = {
+                      rb.second.setOn(pw.isIgnoringBatteryOptimizations(pkg), true)
+                      try { ra.second.setOn(pm.getApplicationInfo(pkg, 0).enabled, true) } catch (e: Exception) { }
+                      execShell("cmd appops get $pkg RUN_ANY_IN_BACKGROUND", true) { o ->
+                          if (o != null) rg.second.setOn(!(o.contains("ignore") || o.contains("deny")), true)
+                      }
+                  }
+                  refresh()
+
+                  // ---- akses khusus (app-op)
+                  col.addView(sectionTitle(tr("Akses khusus", "Special access")), lp(MATCH, WRAP, top = 20))
+                  val opBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                  val opTitle = tv(tr("App-op lain", "Other app-ops"), 14f, TXT, true)
+                  col.addView(collapsible(opTitle, tr("Semua yang dicatat sistem untuk app ini, termasuk milik ROM", "Everything the system records for this app, including ROM-specific"), opBox) {
+                      opBox.addView(tv(tr("Memuat...", "Loading..."), 12f, MUTED))
+                      execShell("cmd appops get $pkg") { out ->
+                          opBox.removeAllViews()
+                          if (out == null) {
+                              opBox.addView(tv(tr("Butuh Shizuku aktif untuk membaca app-op", "Shizuku must be active to read app-ops"), 12f, MUTED))
+                          } else {
+                              val rx = Regex("^([A-Z][A-Z0-9_]+): (\\w+)")
+                              var n = 0
+                              for (line in out.lines()) {
+                                  val m = rx.find(line.trim()) ?: continue
+                                  val op = m.groupValues[1]
+                                  var mode = m.groupValues[2]
+                                  n++
+                                  val r = LinearLayout(this).apply {
+                                      orientation = LinearLayout.HORIZONTAL
+                                      gravity = Gravity.CENTER_VERTICAL
+                                      setPadding(0, dp(9), 0, dp(9))
+                                  }
+                                  r.addView(tv(op, 11f, TXT).apply { typeface = Typeface.MONOSPACE }, lp(0, WRAP, 1f))
+                                  val mp = tv(mode, 11f, MUTED, true).apply {
+                                      background = pill(tint(MUTED))
+                                      setPadding(dp(10), dp(4), dp(10), dp(4))
+                                  }
+                                  r.addView(mp, lp(WRAP, WRAP, start = 8))
+                                  r.setOnClickListener {
+                                      val nmode = if (mode == "allow") "ignore" else "allow"
+                                      execShell("cmd appops set $pkg $op $nmode") { o ->
+                                          if (shellOk(o)) {
+                                              mode = nmode
+                                              mp.text = nmode
+                                          }
+                                      }
+                                  }
+                                  opBox.addView(r, lp(MATCH, WRAP))
+                              }
+                              opTitle.text = tr("App-op lain", "Other app-ops") + " ($n)"
+                          }
+                      }
+                  }, lp(MATCH, WRAP, top = 10))
+
+                  // ---- perizinan
+                  val pInfo = try { pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS) } catch (e: Exception) { null }
+                  val req = pInfo?.requestedPermissions ?: emptyArray()
+                  val fl = pInfo?.requestedPermissionsFlags ?: IntArray(0)
+                  class PermRow(val name: String, val granted: Boolean, val info: PermissionInfo?)
+                  val dang = ArrayList<PermRow>()
+                  val other = ArrayList<PermRow>()
+                  for (i in req.indices) {
+                      val pr = try { pm.getPermissionInfo(req[i], 0) } catch (e: Exception) { null }
+                      val gr = i < fl.size && (fl[i] and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+                      val base = if (pr == null) -1 else (pr.protectionLevel and PermissionInfo.PROTECTION_MASK_BASE)
+                      if (base == PermissionInfo.PROTECTION_DANGEROUS) dang.add(PermRow(req[i], gr, pr)) else other.add(PermRow(req[i], gr, pr))
+                  }
+                  var grantedCount = dang.count { it.granted } + other.count { it.granted }
+                  val total = dang.size + other.size
+                  val ph = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                  ph.addView(sectionTitle(tr("Perizinan", "Permissions")), lp(0, WRAP, 1f))
+                  val cntPill = tv(tr("$grantedCount dari $total diizinkan", "$grantedCount of $total granted"), 11f, ACCENT, true).apply {
+                      background = pill(tint(ACCENT))
+                      setPadding(dp(10), dp(5), dp(10), dp(5))
+                  }
+                  ph.addView(cntPill)
+                  col.addView(ph, lp(MATCH, WRAP, top = 20))
+                  val cp = card()
+                  if (dang.isEmpty()) {
+                      cp.addView(tv(tr("Tidak ada izin sensitif yang diminta app ini.", "This app requests no sensitive permissions."), 12f, MUTED))
+                  }
+                  dang.forEachIndexed { i, pr ->
+                      if (i > 0) cp.addView(divider(), lp(MATCH, dp(1)))
+                      val label = (try { pr.info?.loadLabel(pm)?.toString() } catch (e: Exception) { null }) ?: pr.name.substringAfterLast('.')
+                      val row = toggleRow(R.drawable.ic_shield, label, "", pr.granted, pr.name.removePrefix("android.permission."))
+                      row.second.onChange = { nv ->
+                          execShell((if (nv) "pm grant " else "pm revoke ") + pkg + " " + pr.name) { o ->
+                              if (shellOk(o)) {
+                                  grantedCount += if (nv) 1 else -1
+                                  cntPill.text = tr("$grantedCount dari $total diizinkan", "$grantedCount of $total granted")
+                              } else row.second.setOn(!nv, true)
+                          }
+                      }
+                      cp.addView(row.first, lp(MATCH, WRAP))
+                  }
+                  col.addView(cp, lp(MATCH, WRAP, top = 10))
+
+                  if (other.isNotEmpty()) {
+                      val ob = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                      other.forEachIndexed { i, pr ->
+                          if (i > 0) ob.addView(divider(), lp(MATCH, dp(1)))
+                          val r = LinearLayout(this).apply {
+                              orientation = LinearLayout.HORIZONTAL
+                              gravity = Gravity.CENTER_VERTICAL
+                              setPadding(0, dp(9), 0, dp(9))
+                          }
+                          r.addView(neutralBox(R.drawable.ic_key))
+                          val tc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                          tc.addView(tv(pr.name.removePrefix("android.permission."), 10f, MUTED).apply { typeface = Typeface.MONOSPACE })
+                          val lab = (try { pr.info?.loadLabel(pm)?.toString() } catch (e: Exception) { null }) ?: pr.name.substringAfterLast('.')
+                          tc.addView(tv(lab, 13f, TXT, true), lp(WRAP, WRAP, top = 2))
+                          r.addView(tc, lp(0, WRAP, 1f, start = 12))
+                          r.addView(icon(if (pr.granted) R.drawable.ic_check else R.drawable.ic_close, 18, if (pr.granted) GREEN else MUTED), lp(dp(18), dp(18), start = 8))
+                          ob.addView(r, lp(MATCH, WRAP))
+                      }
+                      col.addView(
+                          collapsible(tv(tr("Perizinan lain", "Other permissions") + " (${other.size})", 14f, TXT, true), tr("Diberikan saat instal atau lewat signature", "Granted at install or by signature"), ob) {},
+                          lp(MATCH, WRAP, top = 10)
+                      )
+                  }
+
+                  stagger(col)
+                  pushOverlay(page)
+              }
+
+              // ---------- Shizuku ----------
+              // 0 = tidak berjalan, 1 = berjalan tanpa izin, 2 = aktif & diizinkan
+              private fun shizukuState(): Int = try {
+                  if (!Shizuku.pingBinder()) 0
+                  else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) 2
+                  else 1
+              } catch (t: Throwable) {
+                  0
+              }
+
+              private fun shizukuClick() {
+                  when (shizukuState()) {
+                      1 -> try { Shizuku.requestPermission(100) } catch (t: Throwable) { }
+                      0 -> {
+                          val i = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                          if (i != null) startActivity(i) else openUrl("https://shizuku.rikka.app/download/")
+                      }
+                      else -> Toast.makeText(this, tr("Shizuku sudah aktif", "Shizuku is already active"), Toast.LENGTH_SHORT).show()
+                  }
+              }
+
+              private fun updateShizuku() {
+                  val st = shizukuState()
+                  val ok = st == 2
+                  val c = if (ok) GREEN else RED
+                  shTitle.text = if (ok) tr("Shizuku Sudah Aktif", "Shizuku Active") else tr("Shizuku Belum Aktif", "Shizuku Inactive")
+                  shSub.text = when (st) {
+                      2 -> tr("Akses terhubung", "Access connected")
+                      1 -> tr("Ketuk untuk memberi izin", "Tap to grant permission")
+                      else -> tr("Ketuk untuk membuka Shizuku", "Tap to open Shizuku")
+                  }
+                  (shBox.background as GradientDrawable).setColor(tint(c))
+                  (shBox.getChildAt(0) as ImageView).setColorFilter(c)
+                  (shPill.background as GradientDrawable).setColor(tint(c))
+                  (shDot.background as GradientDrawable).setColor(c)
+                  shMark.setImageResource(if (ok) R.drawable.ic_check else R.drawable.ic_close)
+                  shMark.setColorFilter(c)
+                  (shCard.background as GradientDrawable).setStroke(dp(1), (c and 0x00FFFFFF) or 0x66000000)
+              }
+
+              // ---------- pembaruan data ----------
+              private fun refresh() {
+                  updateShizuku()
+                  updateBattery()
+                  updateCpu()
+                  updateRam()
+                  updateStorage()
+                  if (tick % 3 == 1) pingOnce()
+              }
+
+              private fun readLong(path: String): Long? = try {
+                  File(path).readText().trim().toLong()
+              } catch (e: Exception) {
+                  null
+              }
+
+              private class CpuSample(val curKhz: Double, val maxKhz: Long, val loadPct: Double?)
+
+              private var cpuBusy = false
+              private var lastTotal = 0L
+              private var lastIdle = 0L
+
+              private fun readMaxFreq(): Long {
+                  var max = 0L
+                  for (i in 0 until Runtime.getRuntime().availableProcessors()) {
+                      readLong("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq")?.let { if (it > max) max = it }
+                  }
+                  if (max == 0L) {
+                      for (i in 0..9) {
+                          readLong("/sys/devices/system/cpu/cpufreq/policy$i/cpuinfo_max_freq")?.let { if (it > max) max = it }
+                      }
+                  }
+                  return max
+              }
+
+              // Sumber 1: baca langsung file frekuensi (per core, lalu per policy)
+              private fun sysfsSample(): CpuSample? {
+                  val curs = ArrayList<Long>()
+                  var max = 0L
+                  for (i in 0 until Runtime.getRuntime().availableProcessors()) {
+                      val b = "/sys/devices/system/cpu/cpu$i/cpufreq/"
+                      (readLong(b + "scaling_cur_freq") ?: readLong(b + "cpuinfo_cur_freq"))?.let { curs.add(it) }
+                      readLong(b + "cpuinfo_max_freq")?.let { if (it > max) max = it }
+                  }
+                  if (curs.isEmpty() || max == 0L) {
+                      val needCur = curs.isEmpty()
+                      for (i in 0..9) {
+                          val b = "/sys/devices/system/cpu/cpufreq/policy$i/"
+                          if (needCur) (readLong(b + "scaling_cur_freq") ?: readLong(b + "cpuinfo_cur_freq"))?.let { curs.add(it) }
+                          readLong(b + "cpuinfo_max_freq")?.let { if (it > max) max = it }
+                      }
+                  }
+                  if (curs.isEmpty()) return null
+                  val cur = curs.average()
+                  if (cur > max) max = cur.toLong()
+                  return CpuSample(cur, max, null)
+              }
+
+              private fun shizukuExec(cmd: String): String? = try {
+                  val m = Shizuku::class.java.getDeclaredMethod("newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java)
+                  m.isAccessible = true
+                  val pr = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+                  val out = pr.inputStream.bufferedReader().readText()
+                  pr.waitFor()
+                  out
+              } catch (t: Throwable) {
+                  null
+              }
+
+              // Sumber 2: kalau file diblokir, baca lewat shell Shizuku (akses shell)
+              private fun shellSample(): CpuSample? {
+                  if (shizukuState() != 2) return null
+                  val cmd = "for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq; do echo C \$(cat \$f); done; " +
+                      "for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq; do echo M \$(cat \$f); done"
+                  val out = shizukuExec(cmd) ?: return null
+                  val curs = ArrayList<Long>()
+                  var max = 0L
+                  for (line in out.lines()) {
+                      val p = line.trim().split(" ")
+                      if (p.size < 2) continue
+                      val v = p[1].toLongOrNull() ?: continue
+                      if (p[0] == "C") curs.add(v) else if (p[0] == "M" && v > max) max = v
+                  }
+                  if (curs.isEmpty()) return null
+                  val cur = curs.average()
+                  if (cur > max) max = cur.toLong()
+                  return CpuSample(cur, max, null)
+              }
+
+              // Sumber 3: perkiraan dari beban CPU (/proc/stat) x frekuensi maksimum
+              private fun loadSample(max: Long): CpuSample? {
+                  return try {
+                      val l = File("/proc/stat").bufferedReader().use { it.readLine() } ?: return null
+                      val p = l.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
+                      if (p.size < 5) return null
+                      val idle = p[3] + p[4]
+                      val total = p.sum()
+                      val dt = total - lastTotal
+                      val di = idle - lastIdle
+                      lastTotal = total
+                      lastIdle = idle
+                      if (dt <= 0) return null
+                      val load = ((dt - di) * 100.0 / dt).coerceIn(0.0, 100.0)
+                      CpuSample(load / 100.0 * max, max, load)
+                  } catch (e: Exception) {
+                      null
+                  }
+              }
+
+              private fun updateCpu() {
+                  if (cpuBusy) return
+                  cpuBusy = true
+                  Thread {
+                      val s = sysfsSample() ?: shellSample() ?: loadSample(readMaxFreq())
+                      runOnUiThread {
+                          cpuBusy = false
+                          applyCpu(s)
+                      }
+                  }.start()
+              }
+
+              private fun applyCpu(s: CpuSample?) {
+                  if (s != null && s.maxKhz > 0 && s.curKhz > 0) {
+                      val p = (s.curKhz / s.maxKhz).coerceIn(0.0, 1.0)
+                      cpuVal.text = fmt(s.curKhz / 1e6)
+                      cpuMax.text = tr("Maks", "Max") + " " + fmt(s.maxKhz / 1e6) + " GHz"
+                      cpuPct.text = "${(p * 100).toInt()}%"
+                      cpuGauge.animateTo(p.toFloat())
+                  } else if (s?.loadPct != null) {
+                      cpuVal.text = "--"
+                      cpuMax.text = tr("Maks", "Max") + " -- GHz"
+                      cpuPct.text = "${s.loadPct.toInt()}%"
+                      cpuGauge.animateTo((s.loadPct / 100.0).toFloat())
+                  } else {
+                      cpuVal.text = "--"
+                      cpuMax.text = tr("Maks", "Max") + " -- GHz"
+                      cpuPct.text = "--"
+                      cpuGauge.animateTo(0f)
+                  }
+              }
+
+              private fun updateRam() {
+                  val mi = ActivityManager.MemoryInfo()
+                  (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
+                  val used = ((mi.totalMem - mi.availMem) * 100 / mi.totalMem).toInt()
+                  ramVal.text = used.toString()
+                  ramBar.filled = used / 10
+                  ramTotal.text = "Total ${Math.round(mi.totalMem / 1073741824.0)} GB"
+              }
+
+              private fun updateStorage() {
+                  val s = StatFs(Environment.getDataDirectory().path)
+                  val total = s.blockCountLong * s.blockSizeLong
+                  val free = s.availableBlocksLong * s.blockSizeLong
+                  val used = ((total - free) * 100 / total).toInt()
+                  stVal.text = used.toString()
+                  stBar.animateTo(used / 100f)
+                  stTotal.text = "Total ${Math.round(total / 1e9)} GB"
+              }
+
+              private fun updateBattery() {
+                  val i = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+                  val temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0
+                  val lvl = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                  val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                  val pct = if (lvl >= 0) lvl * 100 / sc else 0
+                  devTemp.text = String.format(Locale.US, "%.1f°C · %d%%", temp, pct)
+              }
+
+              private fun pingOnce() {
+                  if (pinging) return
+                  pinging = true
+                  Thread {
+                      var ms = -1L
+                      try {
+                          val s = Socket()
+                          val t = SystemClock.elapsedRealtime()
+                          s.connect(InetSocketAddress("8.8.8.8", 53), 2000)
+                          ms = SystemClock.elapsedRealtime() - t
+                          s.close()
+                      } catch (e: Exception) {
+                      }
+                      runOnUiThread {
+                          pinging = false
+                          updateNet(ms)
+                      }
+                  }.start()
+              }
+
+              private fun updateNet(ms: Long) {
+                  val label: String
+                  val color: Int
+                  val seg: Int
+                  when {
+                      ms < 0 -> { label = "Offline"; color = RED; seg = 0 }
+                      ms < 60 -> { label = tr("Baik", "Good"); color = GREEN; seg = 5 }
+                      ms < 120 -> { label = tr("Cukup", "Fair"); color = AMBER; seg = 4 }
+                      ms < 200 -> { label = tr("Sedang", "Moderate"); color = AMBER; seg = 3 }
+                      else -> { label = tr("Buruk", "Poor"); color = ACCENT; seg = 1 }
+                  }
+                  netVal.text = if (ms < 0) "--" else ms.toString()
+                  netBadge.text = label
+                  netBadge.setTextColor(color)
+                  (netBadge.background as GradientDrawable).setColor(tint(color))
+                  netBar.filled = seg
+              }
+          }
+          EOF
+
+      - name: Build APK
+        working-directory: zenith
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp zenith/app/build/outputs/apk/debug/app-debug.apk ZenithOptimizer.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZenithOptimizer
+          path: ZenithOptimizer.apk
